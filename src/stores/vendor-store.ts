@@ -5,11 +5,13 @@ import { seedVendorUsers } from '@/data/vendor-users'
 import { seedVendors } from '@/data/vendors'
 import {
   createVendor,
+  deleteVendor as deleteVendorApi,
   isApiConfigured,
   updateVendor as updateVendorApi,
   uploadVendorPaymentQr,
 } from '@/lib/api'
 import { generateId } from '@/lib/utils'
+import { useProductStore } from '@/stores/product-store'
 import type { Vendor, VendorCreateInput, VendorUpdateInput } from '@/types'
 
 interface VendorState {
@@ -20,6 +22,9 @@ interface VendorState {
   updateVendor: (
     vendorId: string,
     input: VendorUpdateInput,
+  ) => Promise<{ ok: true } | { ok: false; message: string }>
+  deleteVendor: (
+    vendorId: string,
   ) => Promise<{ ok: true } | { ok: false; message: string }>
   uploadPaymentQr: (
     vendorId: string,
@@ -214,6 +219,24 @@ export const useVendorStore = create<VendorState>()(
             return next
           }),
         })
+        return { ok: true }
+      },
+      deleteVendor: async (vendorId) => {
+        if (isApiConfigured()) {
+          try {
+            await deleteVendorApi(vendorId)
+          } catch (err) {
+            return {
+              ok: false,
+              message:
+                err instanceof Error ? err.message : 'Unable to delete store.',
+            }
+          }
+        }
+        set({ vendors: get().vendors.filter((v) => v.id !== vendorId) })
+        useProductStore.setState((state) => ({
+          products: state.products.filter((p) => p.vendorId !== vendorId),
+        }))
         return { ok: true }
       },
       uploadPaymentQr: async (vendorId, file) => {

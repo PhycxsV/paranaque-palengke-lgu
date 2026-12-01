@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRightLeft, MapPin, Package, Save, Store, User } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, ArrowRightLeft, MapPin, Package, Save, Store, Trash2, User } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,17 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -24,9 +35,11 @@ import { useVendorUserStore } from '@/stores/vendor-user-store'
 import { formatPeso } from '@/lib/utils'
 
 export default function AdminVendorDetailPage() {
+  const navigate = useNavigate()
   const { vendorId } = useParams<{ vendorId: string }>()
   const vendors = useVendorStore((s) => s.vendors)
   const updateVendor = useVendorStore((s) => s.updateVendor)
+  const deleteVendor = useVendorStore((s) => s.deleteVendor)
   const users = useVendorUserStore((s) => s.users)
   const branches = useBranchStore((s) => s.branches)
   const products = useProductStore((s) => s.products)
@@ -41,6 +54,8 @@ export default function AdminVendorDetailPage() {
   const [rating, setRating] = useState(4.5)
   const [branchId, setBranchId] = useState('')
   const [ownerUserId, setOwnerUserId] = useState('')
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     if (vendor) {
@@ -139,15 +154,73 @@ export default function AdminVendorDetailPage() {
     )
   }
 
+  const handleDeleteStore = async () => {
+    setDeleting(true)
+    const result = await deleteVendor(vendor.id)
+    setDeleting(false)
+    if (!result.ok) {
+      toast.error(result.message)
+      return
+    }
+    setDeleteOpen(false)
+    toast.success(`Deleted store ${vendor.name}`)
+    navigate('/admin/vendors')
+  }
+
   const selectedBranch = branches.find((b) => b.id === branchId) ?? branch
 
   return (
     <div className="space-y-6">
-      <Link to="/admin/vendors">
-        <Button variant="ghost" size="sm" className="gap-1.5">
-          <ArrowLeft className="h-4 w-4" /> Back to stores
-        </Button>
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link to="/admin/vendors">
+          <Button variant="ghost" size="sm" className="gap-1.5">
+            <ArrowLeft className="h-4 w-4" /> Back to stores
+          </Button>
+        </Link>
+
+        <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+          <DialogTrigger asChild>
+            <Button variant="destructive" size="sm" className="gap-1.5">
+              <Trash2 className="h-4 w-4" />
+              Delete store
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Delete store?</DialogTitle>
+              <DialogDescription>
+                This permanently deletes <strong>{vendor.name}</strong> along with its products and chat threads.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody>
+              {vendorOrderCount > 0 ? (
+                <p className="text-sm text-red-700">
+                  This store has {vendorOrderCount}{' '}
+                  {vendorOrderCount === 1 ? 'order' : 'orders'} on record and cannot be deleted.
+                </p>
+              ) : (
+                <p className="text-sm text-muted">
+                  The owner account will remain intact. This action cannot be undone.
+                </p>
+              )}
+            </DialogBody>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button variant="outline" disabled={deleting}>
+                  Cancel
+                </Button>
+              </DialogClose>
+              <Button
+                variant="destructive"
+                onClick={handleDeleteStore}
+                disabled={deleting || vendorOrderCount > 0}
+              >
+                {deleting ? 'Deleting…' : 'Delete store'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
 
       <Card>
         <CardHeader>

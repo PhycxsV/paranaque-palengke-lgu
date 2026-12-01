@@ -80,6 +80,12 @@ export async function updateBranch(
   return mapBranch(payload.data)
 }
 
+export async function deleteBranch(branchId: string): Promise<void> {
+  await apiRequest<unknown>(`/branches/${branchId}`, {
+    method: 'DELETE',
+  })
+}
+
 export async function fetchCommodities(): Promise<Commodity[]> {
   const rows = await apiFetchAll<StrapiCommodity>('/commodities', {
     auth: false,
@@ -231,6 +237,12 @@ export async function updateVendor(
   return mapVendor(payload.data)
 }
 
+export async function deleteVendor(vendorId: string): Promise<void> {
+  await apiRequest<unknown>(`/vendors/${vendorId}`, {
+    method: 'DELETE',
+  })
+}
+
 /** Uploads one PNG/JPEG/WebP (≤ 5 MB) as the store's payment QR. Vendor JWT must own the store. */
 export async function uploadVendorPaymentQr(
   vendorId: string,
@@ -329,13 +341,37 @@ export async function updateProduct(
   return mapProduct(payload.data)
 }
 
+export async function fetchVendorAccounts(): Promise<VendorUser[]> {
+  const payload = await apiRequest<{
+    data: Array<{
+      documentId: string
+      username?: string
+      name?: string
+      email?: string
+      phone?: string
+      blocked?: boolean
+      isActive?: boolean
+    }>
+  }>('/lgu/vendor-accounts')
+  const rows = Array.isArray(payload.data) ? payload.data : []
+  return rows.map((row) => ({
+    id: row.documentId,
+    name: row.name?.trim() || row.username?.trim() || row.email || 'Vendor user',
+    email: (row.email ?? '').trim().toLowerCase(),
+    phone: row.phone ?? '',
+    password: '',
+    isActive: row.isActive ?? !row.blocked,
+  }))
+}
+
 export async function createVendorAccount(input: {
   name: string
   email: string
   phone: string
   password: string
-  vendorIds: string[]
+  vendorIds?: string[]
 }): Promise<VendorUser & { vendorIds: string[] }> {
+  const vendorIds = input.vendorIds?.filter(Boolean) ?? []
   const payload = await apiRequest<{
     data: {
       documentId: string
@@ -352,7 +388,7 @@ export async function createVendorAccount(input: {
       email: input.email.trim().toLowerCase(),
       phone: input.phone.trim(),
       password: input.password,
-      vendorIds: input.vendorIds,
+      vendorIds,
     },
   })
   return {
@@ -362,7 +398,20 @@ export async function createVendorAccount(input: {
     phone: payload.data.phone ?? input.phone,
     password: '',
     isActive: true,
-    vendorIds: payload.data.vendorIds ?? input.vendorIds,
+    vendorIds: payload.data.vendorIds ?? vendorIds,
+  }
+}
+
+export async function deleteVendorAccount(
+  userId: string,
+): Promise<{ unassignedVendorIds: string[] }> {
+  const payload = await apiRequest<{
+    data?: { unassignedVendorIds?: string[] }
+  }>(`/lgu/vendor-accounts/${userId}`, {
+    method: 'DELETE',
+  })
+  return {
+    unassignedVendorIds: payload?.data?.unassignedVendorIds ?? [],
   }
 }
 

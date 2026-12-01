@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MapPin, Plus, Save } from 'lucide-react'
+import { MapPin, Plus, Save, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,7 @@ import { Switch } from '@/components/ui/switch'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { MapPinPicker } from '@/components/shared/MapPinPicker'
 import { useBranchStore } from '@/stores/branch-store'
+import { useVendorStore } from '@/stores/vendor-store'
 import type { Branch, BranchFormInput } from '@/types'
 
 const DEFAULT_FORM: BranchFormInput = {
@@ -233,8 +234,79 @@ function EditBranchDialog({ branch }: { branch: Branch }) {
   )
 }
 
+function DeleteBranchDialog({
+  branch,
+  assignedStoreCount,
+}: {
+  branch: Branch
+  assignedStoreCount: number
+}) {
+  const deleteBranch = useBranchStore((s) => s.deleteBranch)
+  const [open, setOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+
+  const handleDelete = async () => {
+    setDeleting(true)
+    const result = await deleteBranch(branch.id)
+    setDeleting(false)
+    if (!result.ok) {
+      toast.error(result.message)
+      return
+    }
+    setOpen(false)
+    toast.success(`Deleted ${branch.name}`)
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="destructive" size="sm" className="gap-1.5">
+          <Trash2 className="h-3.5 w-3.5" />
+          Delete
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Delete palengke?</DialogTitle>
+          <DialogDescription>
+            This permanently deletes <strong>{branch.name}</strong>.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          {assignedStoreCount > 0 ? (
+            <p className="text-sm text-red-700">
+              {assignedStoreCount}{' '}
+              {assignedStoreCount === 1 ? 'store is' : 'stores are'} still
+              assigned to this palengke. Reassign or delete those stores first.
+            </p>
+          ) : (
+            <p className="text-sm text-muted">
+              This action cannot be undone.
+            </p>
+          )}
+        </DialogBody>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline" disabled={deleting}>
+              Cancel
+            </Button>
+          </DialogClose>
+          <Button
+            variant="destructive"
+            onClick={handleDelete}
+            disabled={deleting || assignedStoreCount > 0}
+          >
+            {deleting ? 'Deleting…' : 'Delete palengke'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export default function AdminBranchesPage() {
   const branches = useBranchStore((s) => s.branches)
+  const vendors = useVendorStore((s) => s.vendors)
 
   return (
     <div className="space-y-6">
@@ -258,30 +330,41 @@ export default function AdminBranchesPage() {
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {branches.map((branch) => (
-            <Card key={branch.id}>
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <CardTitle className="text-base">{branch.name}</CardTitle>
-                    <CardDescription className="mt-1 flex items-start gap-1">
-                      <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
-                      {branch.address}
-                    </CardDescription>
+          {branches.map((branch) => {
+            const assignedStoreCount = vendors.filter(
+              (v) => v.branchId === branch.id,
+            ).length
+            return (
+              <Card key={branch.id}>
+                <CardHeader className="pb-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <CardTitle className="text-base">{branch.name}</CardTitle>
+                      <CardDescription className="mt-1 flex items-start gap-1">
+                        <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
+                        {branch.address}
+                      </CardDescription>
+                    </div>
+                    <Badge variant={branch.isActive ? 'success' : 'muted'}>
+                      {branch.isActive ? 'Active' : 'Inactive'}
+                    </Badge>
                   </div>
-                  <Badge variant={branch.isActive ? 'success' : 'muted'}>
-                    {branch.isActive ? 'Active' : 'Inactive'}
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <p className="font-mono text-xs text-muted">
-                  {branch.lat.toFixed(5)}, {branch.lng.toFixed(5)}
-                </p>
-                <EditBranchDialog branch={branch} />
-              </CardContent>
-            </Card>
-          ))}
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="font-mono text-xs text-muted">
+                    {branch.lat.toFixed(5)}, {branch.lng.toFixed(5)}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <EditBranchDialog branch={branch} />
+                    <DeleteBranchDialog
+                      branch={branch}
+                      assignedStoreCount={assignedStoreCount}
+                    />
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })}
         </div>
       )}
     </div>

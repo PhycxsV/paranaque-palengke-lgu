@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Save, Store, UserRound } from 'lucide-react'
+import { ArrowLeft, Save, Store, Trash2, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,17 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -24,6 +35,7 @@ export default function AdminUserDetailPage() {
   const { userId } = useParams<{ userId: string }>()
   const users = useVendorUserStore((s) => s.users)
   const updateUser = useVendorUserStore((s) => s.updateUser)
+  const deleteUser = useVendorUserStore((s) => s.deleteUser)
   const vendors = useVendorStore((s) => s.vendors)
   const branches = useBranchStore((s) => s.branches)
 
@@ -36,6 +48,8 @@ export default function AdminUserDetailPage() {
   const [password, setPassword] = useState('')
   const [changePassword, setChangePassword] = useState(false)
   const [isActive, setIsActive] = useState(true)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     if (user) {
@@ -86,13 +100,67 @@ export default function AdminUserDetailPage() {
     toast.success('User credentials saved')
   }
 
+  const handleDelete = async () => {
+    setDeleting(true)
+    const result = await deleteUser(user.id)
+    setDeleting(false)
+    if (!result.ok) {
+      toast.error(result.message)
+      return
+    }
+    setDeleteOpen(false)
+    toast.success(`Deleted user ${user.name}`)
+    navigate('/admin/users')
+  }
+
   return (
     <div className="space-y-6">
-      <Link to="/admin/users">
-        <Button variant="ghost" size="sm" className="gap-1.5">
-          <ArrowLeft className="h-4 w-4" /> Back to users
-        </Button>
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link to="/admin/users">
+          <Button variant="ghost" size="sm" className="gap-1.5">
+            <ArrowLeft className="h-4 w-4" /> Back to users
+          </Button>
+        </Link>
+
+        <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+          <DialogTrigger asChild>
+            <Button variant="destructive" size="sm" className="gap-1.5">
+              <Trash2 className="h-4 w-4" />
+              Delete user
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Delete vendor user?</DialogTitle>
+              <DialogDescription>
+                This permanently deletes <strong>{user.name}</strong> ({user.email}).
+                {stores.length > 0
+                  ? ` Their ${stores.length} assigned ${stores.length === 1 ? 'store' : 'stores'} will remain intact without an owner so you can reassign ${stores.length === 1 ? 'it' : 'them'} later.`
+                  : ''}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogBody>
+              <p className="text-sm text-muted">
+                This action cannot be undone.
+              </p>
+            </DialogBody>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button variant="outline" disabled={deleting}>
+                  Cancel
+                </Button>
+              </DialogClose>
+              <Button
+                variant="destructive"
+                onClick={handleDelete}
+                disabled={deleting}
+              >
+                {deleting ? 'Deleting…' : 'Delete user'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
 
       <Card>
         <CardHeader>

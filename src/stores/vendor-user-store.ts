@@ -4,6 +4,7 @@ import { STORAGE_PREFIX } from '@/constants'
 import { seedVendorUsers } from '@/data/vendor-users'
 import {
   createVendorAccount,
+  deleteVendorAccount,
   fetchVendors,
   isApiConfigured,
   updateVendorAccount,
@@ -26,6 +27,9 @@ interface VendorUserState {
     userId: string,
     input: VendorUserUpdateInput,
   ) => Promise<{ ok: true } | { ok: false; message: string }>
+  deleteUser: (
+    userId: string,
+  ) => Promise<{ ok: true } | { ok: false; message: string }>
   resetUsers: () => void
   getUserById: (userId: string) => VendorUser | undefined
 }
@@ -46,12 +50,6 @@ export const useVendorUserStore = create<VendorUserState>()(
 
         if (isApiConfigured()) {
           const vendorIds = input.vendorIds?.filter(Boolean) ?? []
-          if (vendorIds.length === 0) {
-            return {
-              ok: false,
-              message: 'Select at least one store to assign to this user.',
-            }
-          }
           try {
             const created = await createVendorAccount({
               name,
@@ -63,39 +61,41 @@ export const useVendorUserStore = create<VendorUserState>()(
             const { vendorIds: assignedIds, ...user } = created
             set({ users: [user, ...get().users.filter((u) => u.id !== user.id)] })
 
-            // Apply ownership immediately, then refresh from API when available.
-            useVendorStore.setState((state) => ({
-              vendors: state.vendors.map((v) =>
-                assignedIds.includes(v.id)
-                  ? { ...v, ownerUserId: user.id }
-                  : v,
-              ),
-            }))
-            try {
-              const refreshed = await fetchVendors()
-              // List populate can omit owner right after assign — keep our patch.
-              useVendorStore.setState({
-                vendors: refreshed.vendors.map((v) =>
+            if (assignedIds.length > 0) {
+              // Apply ownership immediately, then refresh from API when available.
+              useVendorStore.setState((state) => ({
+                vendors: state.vendors.map((v) =>
                   assignedIds.includes(v.id)
-                    ? { ...v, ownerUserId: v.ownerUserId || user.id }
+                    ? { ...v, ownerUserId: user.id }
                     : v,
                 ),
-              })
-              if (refreshed.owners.length > 0) {
-                set((state) => {
-                  const byId = new Map(state.users.map((u) => [u.id, u]))
-                  for (const owner of refreshed.owners) {
-                    byId.set(owner.id, {
-                      ...byId.get(owner.id),
-                      ...owner,
-                      password: '',
-                    })
-                  }
-                  return { users: [...byId.values()] }
+              }))
+              try {
+                const refreshed = await fetchVendors()
+                // List populate can omit owner right after assign — keep our patch.
+                useVendorStore.setState({
+                  vendors: refreshed.vendors.map((v) =>
+                    assignedIds.includes(v.id)
+                      ? { ...v, ownerUserId: v.ownerUserId || user.id }
+                      : v,
+                  ),
                 })
+                if (refreshed.owners.length > 0) {
+                  set((state) => {
+                    const byId = new Map(state.users.map((u) => [u.id, u]))
+                    for (const owner of refreshed.owners) {
+                      byId.set(owner.id, {
+                        ...byId.get(owner.id),
+                        ...owner,
+                        password: '',
+                      })
+                    }
+                    return { users: [...byId.values()] }
+                  })
+                }
+              } catch {
+                // Keep the local ownership patch if catalog refresh fails.
               }
-            } catch {
-              // Keep the local ownership patch if catalog refresh fails.
             }
             return { ok: true, user }
           } catch (error) {
@@ -215,6 +215,28 @@ export const useVendorUserStore = create<VendorUserState>()(
               : u,
           ),
         })
+        return { ok: true }
+      },
+      deleteUser: async (userId) => {
+        if (isApiConfigured()) {
+          try {
+            await deleteVendorAccount(userId)
+          } catch (error) {
+            return {
+              ok: false,
+              message:
+                error instanceof Error
+                  ? error.message
+                  : 'Unable to delete vendor user.',
+            }
+          }
+        }
+        set({ users: get().users.filter((u) => u.id !== userId) })
+        useVendorStore.setState((state) => ({
+          vendors: state.vendors.map((v) =>
+            v.ownerUserId === userId ? { ...v, ownerUserId: '' } : v,
+          ),
+        }))
         return { ok: true }
       },
       resetUsers: () =>

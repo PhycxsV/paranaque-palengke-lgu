@@ -8,6 +8,7 @@ import {
   fetchOrders,
   fetchPriceHistory,
   fetchProducts,
+  fetchVendorAccounts,
   fetchVendors,
   isApiConfigured,
 } from '@/lib/api'
@@ -115,13 +116,35 @@ export function useBackendSync() {
 
       try {
         if (user!.role === 'lgu-admin') {
-          const history = await fetchPriceHistory()
+          const [history, vendorBundle] = await Promise.all([
+            fetchPriceHistory(),
+            fetchVendors(),
+          ])
           if (!cancelled) {
             useCommodityStore.setState({ priceHistory: history })
+            useVendorStore.setState({ vendors: vendorBundle.vendors })
+          }
+
+          try {
+            const accounts = await fetchVendorAccounts()
+            if (!cancelled) {
+              useVendorUserStore.setState({ users: accounts })
+            }
+          } catch {
+            // Fallback for older backends without GET /lgu/vendor-accounts.
+            if (!cancelled && vendorBundle.owners.length > 0) {
+              useVendorUserStore.setState((state) => {
+                const byId = new Map(state.users.map((u) => [u.id, u]))
+                for (const owner of vendorBundle.owners) {
+                  byId.set(owner.id, { ...byId.get(owner.id), ...owner, password: '' })
+                }
+                return { users: [...byId.values()] }
+              })
+            }
           }
         }
       } catch {
-        // Price history is LGU-only.
+        // Price history / LGU vendor lists are LGU-only.
       }
 
       if (user!.role === 'customer') {

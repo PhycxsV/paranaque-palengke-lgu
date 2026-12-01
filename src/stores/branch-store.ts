@@ -4,6 +4,7 @@ import { STORAGE_PREFIX } from '@/constants'
 import { seedBranches } from '@/data/branches'
 import {
   createBranch,
+  deleteBranch as deleteBranchApi,
   isApiConfigured,
   updateBranch as updateBranchApi,
 } from '@/lib/api'
@@ -18,6 +19,9 @@ interface BranchState {
   updateBranch: (
     branchId: string,
     input: BranchFormInput,
+  ) => Promise<{ ok: true } | { ok: false; message: string }>
+  deleteBranch: (
+    branchId: string,
   ) => Promise<{ ok: true } | { ok: false; message: string }>
   getBranchById: (branchId: string) => Branch | undefined
   resetBranches: () => void
@@ -102,6 +106,21 @@ export const useBranchStore = create<BranchState>()(
               : branch,
           ),
         })
+        return { ok: true }
+      },
+      deleteBranch: async (branchId) => {
+        if (isApiConfigured()) {
+          try {
+            await deleteBranchApi(branchId)
+          } catch (err) {
+            return {
+              ok: false,
+              message:
+                err instanceof Error ? err.message : 'Unable to delete palengke.',
+            }
+          }
+        }
+        set({ branches: get().branches.filter((b) => b.id !== branchId) })
         return { ok: true }
       },
       getBranchById: (branchId) =>

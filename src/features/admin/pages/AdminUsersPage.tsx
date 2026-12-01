@@ -83,8 +83,7 @@ function CreateUserDialog() {
         <DialogHeader>
           <DialogTitle>Create vendor user</DialogTitle>
           <DialogDescription>
-            Creates a vendor login and assigns one or more stores.
-            Create the store first if it does not exist yet.
+            Creates a vendor login. You can assign stores now or later.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
@@ -140,11 +139,11 @@ function CreateUserDialog() {
               />
             </div>
             <div className="space-y-2">
-              <Label>Assign stores</Label>
+              <Label>Assign stores (optional)</Label>
               <div className="max-h-40 space-y-2 overflow-y-auto rounded-lg border border-border p-3">
                 {vendors.length === 0 ? (
                   <p className="text-xs text-muted">
-                    No stores yet. Create a store first, then create this user.
+                    No stores yet. You can still create this user and assign stores later.
                   </p>
                 ) : (
                   vendors.map((vendor) => {
