@@ -41,52 +41,76 @@ export function useBackendSync() {
     }
 
     let cancelled = false
+    const maxAttempts = 3
 
     async function loadCatalog() {
       setCatalogReady(false)
       setCatalogError(null)
-      try {
-        const [branches, commodities, vendorBundle, products] = await Promise.all([
-          fetchBranches(),
-          fetchCommodities(),
-          fetchVendors(),
-          fetchProducts(),
-        ])
+
+      let lastMessage = 'Unable to load catalog from the API.'
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
         if (cancelled) return
+        try {
+          const [branches, commodities, vendorBundle, products] =
+            await Promise.all([
+              fetchBranches(),
+              fetchCommodities(),
+              fetchVendors(),
+              fetchProducts(),
+            ])
 
-        useBranchStore.setState({ branches })
-        useCommodityStore.setState({ commodities })
-        useVendorStore.setState({ vendors: vendorBundle.vendors })
-        useVendorUserStore.setState((state) => {
-          const byId = new Map(state.users.map((u) => [u.id, u]))
-          for (const owner of vendorBundle.owners) {
-            byId.set(owner.id, { ...byId.get(owner.id), ...owner, password: '' })
-          }
-          return { users: [...byId.values()] }
-        })
-        useProductStore.setState({ products })
-
-        const session = useSessionStore.getState()
-        if (
-          !vendorBundle.vendors.some((v) => v.id === session.activeVendorId) &&
-          vendorBundle.vendors[0]
-        ) {
-          useSessionStore.setState({
-            activeVendorId: vendorBundle.vendors[0].id,
+          // Always hydrate global stores. StrictMode remounts cancel the first
+          // effect; discarding a successful fetch left every data page empty
+          // until a full browser refresh.
+          useBranchStore.setState({ branches })
+          useCommodityStore.setState({ commodities })
+          useVendorStore.setState({ vendors: vendorBundle.vendors })
+          useVendorUserStore.setState((state) => {
+            const byId = new Map(state.users.map((u) => [u.id, u]))
+            for (const owner of vendorBundle.owners) {
+              byId.set(owner.id, {
+                ...byId.get(owner.id),
+                ...owner,
+                password: '',
+              })
+            }
+            return { users: [...byId.values()] }
           })
-        }
+          useProductStore.setState({ products })
 
-        setCatalogReady(true)
-      } catch (error) {
-        if (cancelled) return
-        const message =
-          error instanceof Error
-            ? error.message
-            : 'Unable to load catalog from the API.'
-        setCatalogError(message)
-        setCatalogReady(true)
-        toast.error(`Backend: ${message}`)
+          const session = useSessionStore.getState()
+          if (
+            !vendorBundle.vendors.some((v) => v.id === session.activeVendorId) &&
+            vendorBundle.vendors[0]
+          ) {
+            useSessionStore.setState({
+              activeVendorId: vendorBundle.vendors[0].id,
+            })
+          }
+
+          if (!cancelled) {
+            setCatalogError(null)
+            setCatalogReady(true)
+          }
+          return
+        } catch (error) {
+          lastMessage =
+            error instanceof Error
+              ? error.message
+              : 'Unable to load catalog from the API.'
+          if (cancelled) return
+          if (attempt < maxAttempts) {
+            await new Promise((resolve) =>
+              window.setTimeout(resolve, 400 * attempt),
+            )
+          }
+        }
       }
+
+      if (cancelled) return
+      setCatalogError(lastMessage)
+      setCatalogReady(true)
+      toast.error(`Backend: ${lastMessage}`)
     }
 
     void loadCatalog()
@@ -109,7 +133,7 @@ export function useBackendSync() {
     async function loadPrivate() {
       try {
         const orders = await fetchOrders()
-        if (!cancelled) useOrderStore.setState({ orders })
+        useOrderStore.setState({ orders })
       } catch {
         // Orders endpoint may be restricted for this role.
       }
@@ -120,23 +144,23 @@ export function useBackendSync() {
             fetchPriceHistory(),
             fetchVendors(),
           ])
-          if (!cancelled) {
-            useCommodityStore.setState({ priceHistory: history })
-            useVendorStore.setState({ vendors: vendorBundle.vendors })
-          }
+          useCommodityStore.setState({ priceHistory: history })
+          useVendorStore.setState({ vendors: vendorBundle.vendors })
 
           try {
             const accounts = await fetchVendorAccounts()
-            if (!cancelled) {
-              useVendorUserStore.setState({ users: accounts })
-            }
+            useVendorUserStore.setState({ users: accounts })
           } catch {
             // Fallback for older backends without GET /lgu/vendor-accounts.
-            if (!cancelled && vendorBundle.owners.length > 0) {
+            if (vendorBundle.owners.length > 0) {
               useVendorUserStore.setState((state) => {
                 const byId = new Map(state.users.map((u) => [u.id, u]))
                 for (const owner of vendorBundle.owners) {
-                  byId.set(owner.id, { ...byId.get(owner.id), ...owner, password: '' })
+                  byId.set(owner.id, {
+                    ...byId.get(owner.id),
+                    ...owner,
+                    password: '',
+                  })
                 }
                 return { users: [...byId.values()] }
               })
@@ -158,13 +182,13 @@ export function useBackendSync() {
             fetchChatThreads(),
             fetchChatMessages(),
           ])
-          if (!cancelled) {
-            useChatStore.setState({ threads, messages })
-          }
+          useChatStore.setState({ threads, messages })
         }
       } catch {
         // Chat may be unavailable for this session.
       }
+
+      if (cancelled) return
 
       if (user!.role === 'vendor') {
         const owned = useVendorStore
