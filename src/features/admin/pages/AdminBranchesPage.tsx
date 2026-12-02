@@ -1,15 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { MapPin, Plus, Save, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import {
   Dialog,
   DialogBody,
@@ -23,9 +16,21 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { MapPinPicker } from '@/components/shared/MapPinPicker'
+import {
+  AdminListPagination,
+  AdminListSearch,
+} from '@/features/admin/components/AdminListControls'
+import { matchesSearch, paginateItems } from '@/features/admin/lib/admin-list'
 import { useBranchStore } from '@/stores/branch-store'
 import { useVendorStore } from '@/stores/vendor-store'
 import type { Branch, BranchFormInput } from '@/types'
@@ -307,6 +312,27 @@ function DeleteBranchDialog({
 export default function AdminBranchesPage() {
   const branches = useBranchStore((s) => s.branches)
   const vendors = useVendorStore((s) => s.vendors)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all')
+  const [page, setPage] = useState(1)
+
+  const filtered = useMemo(() => {
+    return branches.filter((branch) => {
+      if (status === 'active' && !branch.isActive) return false
+      if (status === 'inactive' && branch.isActive) return false
+      return matchesSearch(search, branch.name, branch.address)
+    })
+  }, [branches, search, status])
+
+  const paged = useMemo(() => paginateItems(filtered, page), [filtered, page])
+
+  useEffect(() => {
+    setPage(1)
+  }, [search, status])
+
+  useEffect(() => {
+    if (page !== paged.page) setPage(paged.page)
+  }, [page, paged.page])
 
   return (
     <div className="space-y-6">
@@ -329,42 +355,170 @@ export default function AdminBranchesPage() {
           description="Add a market branch so vendors can be assigned a pickup location."
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {branches.map((branch) => {
-            const assignedStoreCount = vendors.filter(
-              (v) => v.branchId === branch.id,
-            ).length
-            return (
-              <Card key={branch.id}>
-                <CardHeader className="pb-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <CardTitle className="text-base">{branch.name}</CardTitle>
-                      <CardDescription className="mt-1 flex items-start gap-1">
-                        <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
-                        {branch.address}
-                      </CardDescription>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <AdminListSearch
+              value={search}
+              onChange={setSearch}
+              placeholder="Search name or address…"
+            />
+            <Select
+              value={status}
+              onValueChange={(value) =>
+                setStatus(value as 'all' | 'active' | 'inactive')
+              }
+            >
+              <SelectTrigger className="w-full sm:w-40" aria-label="Filter by status">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="inactive">Inactive</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {filtered.length === 0 ? (
+            <EmptyState
+              icon={MapPin}
+              title="No matching palengkes"
+              description="Try a different search or status filter."
+              actionLabel="Clear filters"
+              onAction={() => {
+                setSearch('')
+                setStatus('all')
+              }}
+            />
+          ) : (
+            <>
+              <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface sm:block">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border bg-warm-white text-left">
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold text-primary-deep">
+                        Palengke
+                      </th>
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold text-primary-deep">
+                        Address
+                      </th>
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold text-primary-deep">
+                        Stores
+                      </th>
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold text-primary-deep">
+                        Status
+                      </th>
+                      <th className="px-4 py-3" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paged.items.map((branch) => {
+                      const assignedStoreCount = vendors.filter(
+                        (v) => v.branchId === branch.id,
+                      ).length
+                      return (
+                        <tr
+                          key={branch.id}
+                          className="border-b border-border last:border-0 hover:bg-warm-white/50"
+                        >
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary">
+                                <MapPin className="h-4 w-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-medium text-primary-deep">
+                                  {branch.name}
+                                </p>
+                                <p className="font-mono text-xs text-muted">
+                                  {branch.lat.toFixed(5)}, {branch.lng.toFixed(5)}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="max-w-[18rem] truncate px-4 py-3 text-muted">
+                            {branch.address}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3">
+                            <Badge variant="secondary">
+                              {assignedStoreCount}
+                            </Badge>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3">
+                            <Badge variant={branch.isActive ? 'success' : 'muted'}>
+                              {branch.isActive ? 'Active' : 'Inactive'}
+                            </Badge>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right">
+                            <div className="flex justify-end gap-2">
+                              <EditBranchDialog branch={branch} />
+                              <DeleteBranchDialog
+                                branch={branch}
+                                assignedStoreCount={assignedStoreCount}
+                              />
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="space-y-2 sm:hidden">
+                {paged.items.map((branch) => {
+                  const assignedStoreCount = vendors.filter(
+                    (v) => v.branchId === branch.id,
+                  ).length
+                  return (
+                    <div
+                      key={branch.id}
+                      className="rounded-xl border border-border bg-surface px-4 py-3"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-primary-deep">
+                            {branch.name}
+                          </p>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-muted">
+                            {branch.address}
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            <Badge
+                              variant={branch.isActive ? 'success' : 'muted'}
+                            >
+                              {branch.isActive ? 'Active' : 'Inactive'}
+                            </Badge>
+                            <Badge variant="secondary">
+                              {assignedStoreCount}{' '}
+                              {assignedStoreCount === 1 ? 'store' : 'stores'}
+                            </Badge>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <EditBranchDialog branch={branch} />
+                        <DeleteBranchDialog
+                          branch={branch}
+                          assignedStoreCount={assignedStoreCount}
+                        />
+                      </div>
                     </div>
-                    <Badge variant={branch.isActive ? 'success' : 'muted'}>
-                      {branch.isActive ? 'Active' : 'Inactive'}
-                    </Badge>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <p className="font-mono text-xs text-muted">
-                    {branch.lat.toFixed(5)}, {branch.lng.toFixed(5)}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <EditBranchDialog branch={branch} />
-                    <DeleteBranchDialog
-                      branch={branch}
-                      assignedStoreCount={assignedStoreCount}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-            )
-          })}
+                  )
+                })}
+              </div>
+
+              <AdminListPagination
+                page={paged.page}
+                pageCount={paged.pageCount}
+                total={paged.total}
+                from={paged.from}
+                to={paged.to}
+                noun="palengkes"
+                onPageChange={setPage}
+              />
+            </>
+          )}
         </div>
       )}
     </div>

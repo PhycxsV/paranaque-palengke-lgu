@@ -1,16 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Plus, Store, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import {
   Dialog,
   DialogBody,
@@ -24,8 +17,20 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { EmptyState } from '@/components/shared/EmptyState'
+import {
+  AdminListPagination,
+  AdminListSearch,
+} from '@/features/admin/components/AdminListControls'
+import { matchesSearch, paginateItems } from '@/features/admin/lib/admin-list'
 import { useVendorStore } from '@/stores/vendor-store'
 import { useVendorUserStore } from '@/stores/vendor-user-store'
 import type { VendorUserCreateInput } from '@/types'
@@ -191,6 +196,27 @@ function CreateUserDialog() {
 export default function AdminUsersPage() {
   const users = useVendorUserStore((s) => s.users)
   const vendors = useVendorStore((s) => s.vendors)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState<'all' | 'active' | 'inactive'>('all')
+  const [page, setPage] = useState(1)
+
+  const filtered = useMemo(() => {
+    return users.filter((user) => {
+      if (status === 'active' && !user.isActive) return false
+      if (status === 'inactive' && user.isActive) return false
+      return matchesSearch(search, user.name, user.email, user.phone)
+    })
+  }, [users, search, status])
+
+  const paged = useMemo(() => paginateItems(filtered, page), [filtered, page])
+
+  useEffect(() => {
+    setPage(1)
+  }, [search, status])
+
+  useEffect(() => {
+    if (page !== paged.page) setPage(paged.page)
+  }, [page, paged.page])
 
   return (
     <div className="space-y-6">
@@ -220,52 +246,157 @@ export default function AdminUsersPage() {
           description="Create a user, then create or transfer stores to them."
         />
       ) : (
-        <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {users.map((user) => {
-            const storeCount = vendors.filter(
-              (v) => v.ownerUserId === user.id,
-            ).length
-            return (
-              <Link
-                key={user.id}
-                to={`/admin/users/${user.id}`}
-                className="h-full"
-              >
-                <Card className="group flex h-full flex-col transition hover:shadow-md">
-                  <CardHeader className="pb-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-start gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary">
-                          <UserRound className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <CardTitle className="truncate text-base">
-                            {user.name}
-                          </CardTitle>
-                          <CardDescription className="truncate">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <AdminListSearch
+              value={search}
+              onChange={setSearch}
+              placeholder="Search name, email, or phone…"
+            />
+            <Select
+              value={status}
+              onValueChange={(value) =>
+                setStatus(value as 'all' | 'active' | 'inactive')
+              }
+            >
+              <SelectTrigger className="w-full sm:w-40" aria-label="Filter by status">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="inactive">Inactive</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {filtered.length === 0 ? (
+            <EmptyState
+              icon={UserRound}
+              title="No matching users"
+              description="Try a different search or status filter."
+              actionLabel="Clear filters"
+              onAction={() => {
+                setSearch('')
+                setStatus('all')
+              }}
+            />
+          ) : (
+            <>
+              <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface sm:block">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border bg-warm-white text-left">
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold text-primary-deep">
+                        Name
+                      </th>
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold text-primary-deep">
+                        Email
+                      </th>
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold text-primary-deep">
+                        Stores
+                      </th>
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold text-primary-deep">
+                        Status
+                      </th>
+                      <th className="px-4 py-3" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paged.items.map((user) => {
+                      const storeCount = vendors.filter(
+                        (v) => v.ownerUserId === user.id,
+                      ).length
+                      return (
+                        <tr
+                          key={user.id}
+                          className="border-b border-border last:border-0 hover:bg-warm-white/50"
+                        >
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary">
+                                <UserRound className="h-4 w-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-medium text-primary-deep">
+                                  {user.name}
+                                </p>
+                                <p className="text-xs text-muted">{user.phone}</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="max-w-[16rem] truncate px-4 py-3 text-muted">
                             {user.email}
-                          </CardDescription>
-                          <p className="mt-0.5 text-xs text-muted">
-                            {user.phone}
-                          </p>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3">
+                            <Badge variant="secondary" className="gap-1">
+                              <Store className="h-3 w-3" />
+                              {storeCount}
+                            </Badge>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3">
+                            <Badge variant={user.isActive ? 'success' : 'muted'}>
+                              {user.isActive ? 'Active' : 'Inactive'}
+                            </Badge>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right">
+                            <Button asChild variant="ghost" size="sm" className="gap-1">
+                              <Link to={`/admin/users/${user.id}`}>
+                                Open
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              </Link>
+                            </Button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="space-y-2 sm:hidden">
+                {paged.items.map((user) => {
+                  const storeCount = vendors.filter(
+                    (v) => v.ownerUserId === user.id,
+                  ).length
+                  return (
+                    <Link
+                      key={user.id}
+                      to={`/admin/users/${user.id}`}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-primary-deep">
+                          {user.name}
+                        </p>
+                        <p className="truncate text-xs text-muted">{user.email}</p>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          <Badge variant={user.isActive ? 'success' : 'muted'}>
+                            {user.isActive ? 'Active' : 'Inactive'}
+                          </Badge>
+                          <Badge variant="secondary" className="gap-1">
+                            <Store className="h-3 w-3" />
+                            {storeCount}
+                          </Badge>
                         </div>
                       </div>
-                      <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted transition group-hover:translate-x-0.5" />
-                    </div>
-                  </CardHeader>
-                  <CardContent className="mt-auto flex flex-wrap gap-1.5">
-                    <Badge variant={user.isActive ? 'success' : 'muted'}>
-                      {user.isActive ? 'Active' : 'Inactive'}
-                    </Badge>
-                    <Badge variant="secondary" className="gap-1">
-                      <Store className="h-3 w-3" />
-                      {storeCount} {storeCount === 1 ? 'store' : 'stores'}
-                    </Badge>
-                  </CardContent>
-                </Card>
-              </Link>
-            )
-          })}
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
+                    </Link>
+                  )
+                })}
+              </div>
+
+              <AdminListPagination
+                page={paged.page}
+                pageCount={paged.pageCount}
+                total={paged.total}
+                from={paged.from}
+                to={paged.to}
+                noun="users"
+                onPageChange={setPage}
+              />
+            </>
+          )}
         </div>
       )}
     </div>

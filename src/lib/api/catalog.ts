@@ -146,6 +146,12 @@ export async function updateCommodityPriceRange(input: {
   return mapCommodity(payload.data)
 }
 
+export async function deleteCommodity(commodityId: string): Promise<void> {
+  await apiRequest<unknown>(`/commodities/${commodityId}`, {
+    method: 'DELETE',
+  })
+}
+
 export async function fetchVendors(): Promise<{
   vendors: Vendor[]
   owners: VendorUser[]

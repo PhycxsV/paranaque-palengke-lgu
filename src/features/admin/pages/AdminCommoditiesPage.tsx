@@ -1,8 +1,18 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Edit, Plus, Wheat } from 'lucide-react'
+import { Edit, Plus, Trash2, Wheat } from 'lucide-react'
 import { CATEGORIES, PRICE_DISCLAIMER, UNITS } from '@/constants'
 import { Button } from '@/components/ui/button'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import {
   Card,
   CardContent,
@@ -35,6 +45,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { PhotoUploadField } from '@/components/shared/PhotoUploadField'
 import { useCommodityStore } from '@/stores/commodity-store'
+import { useProductStore } from '@/stores/product-store'
 import { formatPeso, formatDateTime } from '@/lib/utils'
 import type { Commodity, CommodityFormInput, ProductCategory, ProductUnit } from '@/types'
 
@@ -236,9 +247,15 @@ function AddCommodityDialog() {
 
 function EditPriceDialog({ commodity }: { commodity: Commodity }) {
   const updatePriceRange = useCommodityStore((s) => s.updatePriceRange)
+  const deleteCommodity = useCommodityStore((s) => s.deleteCommodity)
   const uploadPhoto = useCommodityStore((s) => s.uploadPhoto)
+  const linkedProductCount = useProductStore(
+    (s) => s.products.filter((p) => p.commodityId === commodity.id).length,
+  )
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [open, setOpen] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [priceMin, setPriceMin] = useState('')
   const [priceMax, setPriceMax] = useState('')
   const [effectiveFrom, setEffectiveFrom] = useState('')
@@ -251,6 +268,7 @@ function EditPriceDialog({ commodity }: { commodity: Commodity }) {
       setEffectiveFrom(new Date().toISOString().slice(0, 10))
       setNote('')
       setPhotoFile(null)
+      setConfirmOpen(false)
     }
     setOpen(isOpen)
   }
@@ -296,86 +314,139 @@ function EditPriceDialog({ commodity }: { commodity: Commodity }) {
     }
   }
 
+  const handleDelete = async () => {
+    setDeleting(true)
+    const result = await deleteCommodity(commodity.id)
+    setDeleting(false)
+    if (!result.ok) {
+      toast.error(result.message)
+      return
+    }
+    setConfirmOpen(false)
+    setOpen(false)
+    toast.success(`Deleted ${commodity.name}`)
+  }
+
   return (
-    <Dialog open={open} onOpenChange={handleOpen}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" className="gap-1.5">
-          <Edit className="h-3.5 w-3.5" />
-          Edit
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit commodity</DialogTitle>
-          <DialogDescription>
-            Set a new LGU price range or change the photo for {commodity.name} (/{commodity.unit}).
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-        <div className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+    <>
+      <Dialog open={open} onOpenChange={handleOpen}>
+        <DialogTrigger asChild>
+          <Button variant="ghost" size="sm" className="gap-1.5">
+            <Edit className="h-3.5 w-3.5" />
+            Edit
+          </Button>
+        </DialogTrigger>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit commodity</DialogTitle>
+            <DialogDescription>
+              Set a new LGU price range or change the photo for {commodity.name} (/{commodity.unit}).
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="price-min">Price min (₱)</Label>
+                <Input
+                  id="price-min"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  value={priceMin}
+                  onChange={(e) => setPriceMin(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="price-max">Price max (₱)</Label>
+                <Input
+                  id="price-max"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  value={priceMax}
+                  onChange={(e) => setPriceMax(e.target.value)}
+                />
+              </div>
+            </div>
             <div className="space-y-1.5">
-              <Label htmlFor="price-min">Price min (₱)</Label>
+              <Label htmlFor="effective">Effective Date</Label>
               <Input
-                id="price-min"
-                type="number"
-                step="0.01"
-                min="0.01"
-                value={priceMin}
-                onChange={(e) => setPriceMin(e.target.value)}
+                id="effective"
+                type="date"
+                value={effectiveFrom}
+                onChange={(e) => setEffectiveFrom(e.target.value)}
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="price-max">Price max (₱)</Label>
+              <Label htmlFor="note">Note (optional)</Label>
               <Input
-                id="price-max"
-                type="number"
-                step="0.01"
-                min="0.01"
-                value={priceMax}
-                onChange={(e) => setPriceMax(e.target.value)}
+                id="note"
+                placeholder="Reason for price change…"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Photo</Label>
+              <PhotoUploadField
+                subject="commodity"
+                file={photoFile}
+                onFileChange={setPhotoFile}
+                imageUrl={commodity.imageUrl}
+                onImageUrlChange={() => {}}
+                allowLink={false}
               />
             </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="effective">Effective Date</Label>
-            <Input
-              id="effective"
-              type="date"
-              value={effectiveFrom}
-              onChange={(e) => setEffectiveFrom(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="note">Note (optional)</Label>
-            <Input
-              id="note"
-              placeholder="Reason for price change…"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Photo</Label>
-            <PhotoUploadField
-              subject="commodity"
-              file={photoFile}
-              onFileChange={setPhotoFile}
-              imageUrl={commodity.imageUrl}
-              onImageUrlChange={() => {}}
-              allowLink={false}
-            />
-          </div>
-        </div>
-        </DialogBody>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
-          </DialogClose>
-          <Button onClick={handleSave}>Save range</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          </DialogBody>
+          <DialogFooter className="gap-2 sm:justify-between">
+            <Button
+              type="button"
+              variant="destructive"
+              className="gap-1.5"
+              onClick={() => setConfirmOpen(true)}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </Button>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+              <DialogClose asChild>
+                <Button variant="outline">Cancel</Button>
+              </DialogClose>
+              <Button onClick={handleSave}>Save range</Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure you want to delete?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently deletes <strong>{commodity.name}</strong>.
+              {linkedProductCount > 0
+                ? ` ${linkedProductCount} ${linkedProductCount === 1 ? 'product is' : 'products are'} still linked to it. Archive or reassign those products first.`
+                : ' This action cannot be undone.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 text-white hover:bg-red-700"
+              disabled={deleting || linkedProductCount > 0}
+              onClick={(event) => {
+                event.preventDefault()
+                void handleDelete()
+              }}
+            >
+              {deleting ? 'Deleting…' : 'Delete commodity'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }
 

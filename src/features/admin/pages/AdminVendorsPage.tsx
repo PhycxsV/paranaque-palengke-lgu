@@ -1,17 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, MapPin, Plus, Store, User, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { CATEGORIES } from '@/constants'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import {
   Dialog,
   DialogBody,
@@ -35,6 +28,11 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { EmptyState } from '@/components/shared/EmptyState'
+import {
+  AdminListPagination,
+  AdminListSearch,
+} from '@/features/admin/components/AdminListControls'
+import { matchesSearch, paginateItems } from '@/features/admin/lib/admin-list'
 import { useBranchStore } from '@/stores/branch-store'
 import { useVendorStore } from '@/stores/vendor-store'
 import { useVendorUserStore } from '@/stores/vendor-user-store'
@@ -319,15 +317,36 @@ export default function AdminVendorsPage() {
   const vendors = useVendorStore((s) => s.vendors)
   const branches = useBranchStore((s) => s.branches)
   const users = useVendorUserStore((s) => s.users)
+  const [search, setSearch] = useState('')
   const [branchId, setBranchId] = useState('all')
+  const [page, setPage] = useState(1)
 
-  const filtered = useMemo(
-    () =>
-      branchId === 'all'
-        ? vendors
-        : vendors.filter((v) => v.branchId === branchId),
-    [vendors, branchId],
-  )
+  const filtered = useMemo(() => {
+    return vendors.filter((vendor) => {
+      if (branchId !== 'all' && vendor.branchId !== branchId) return false
+      const branchName =
+        branches.find((b) => b.id === vendor.branchId)?.name ?? ''
+      const owner = users.find((u) => u.id === vendor.ownerUserId)
+      return matchesSearch(
+        search,
+        vendor.name,
+        vendor.location,
+        branchName,
+        owner?.name,
+        owner?.email,
+      )
+    })
+  }, [vendors, branches, users, search, branchId])
+
+  const paged = useMemo(() => paginateItems(filtered, page), [filtered, page])
+
+  useEffect(() => {
+    setPage(1)
+  }, [search, branchId])
+
+  useEffect(() => {
+    if (page !== paged.page) setPage(paged.page)
+  }, [page, paged.page])
 
   return (
     <div className="space-y-6">
@@ -352,121 +371,188 @@ export default function AdminVendorsPage() {
         <CreateStoreDialog />
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Select value={branchId} onValueChange={setBranchId}>
-          <SelectTrigger className="w-full sm:w-64" aria-label="Filter by palengke">
-            <SelectValue placeholder="All palengkes" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All palengkes</SelectItem>
-            {branches.map((b) => (
-              <SelectItem key={b.id} value={b.id}>
-                {b.name}
-                {!b.isActive ? ' (inactive)' : ''}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {branchId !== 'all' ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setBranchId('all')}
-            className="gap-1.5"
-          >
-            <X className="h-4 w-4" />
-            Clear
-          </Button>
-        ) : null}
-        <p className="text-xs text-muted sm:ml-auto">
-          {filtered.length} of {vendors.length}{' '}
-          {vendors.length === 1 ? 'store' : 'stores'}
-        </p>
-      </div>
-
       {vendors.length === 0 ? (
         <EmptyState
           icon={Store}
           title="No stores"
           description="No stores are registered yet."
         />
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={MapPin}
-          title="No stores in this palengke"
-          description="Try another market or clear the filter."
-          actionLabel="Clear filter"
-          onAction={() => setBranchId('all')}
-        />
       ) : (
-        <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((vendor) => {
-            const owner = users.find((u) => u.id === vendor.ownerUserId)
-            return (
-              <Link
-                key={vendor.id}
-                to={`/admin/vendors/${vendor.id}`}
-                className="h-full"
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <AdminListSearch
+              value={search}
+              onChange={setSearch}
+              placeholder="Search store, owner, or stall…"
+            />
+            <Select value={branchId} onValueChange={setBranchId}>
+              <SelectTrigger className="w-full sm:w-64" aria-label="Filter by palengke">
+                <SelectValue placeholder="All palengkes" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All palengkes</SelectItem>
+                {branches.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>
+                    {b.name}
+                    {!b.isActive ? ' (inactive)' : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {branchId !== 'all' || search ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setBranchId('all')
+                  setSearch('')
+                }}
+                className="gap-1.5"
               >
-                <Card className="group flex h-full flex-col transition hover:shadow-md">
-                  <CardHeader className="pb-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-start gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary">
-                          <Store className="h-5 w-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <CardTitle className="truncate text-base">
-                            {vendor.name}
-                          </CardTitle>
-                          <CardDescription className="line-clamp-2 flex items-start gap-1">
-                            <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
-                            <span>
-                              {branches.find((b) => b.id === vendor.branchId)
-                                ?.name ?? 'Unassigned palengke'}{' '}
-                              · {vendor.location}
-                            </span>
-                          </CardDescription>
-                          <p className="mt-1 flex items-center gap-1 text-xs text-muted">
-                            <User className="h-3 w-3 shrink-0" />
-                            <span className="truncate">
-                              {owner
-                                ? `${owner.name} · ${owner.email}`
-                                : 'No owner assigned'}
-                            </span>
-                          </p>
-                          <p className="mt-0.5 text-xs text-muted">
-                            ★ {vendor.rating.toFixed(1)}
-                          </p>
+                <X className="h-4 w-4" />
+                Clear
+              </Button>
+            ) : null}
+          </div>
+
+          {filtered.length === 0 ? (
+            <EmptyState
+              icon={MapPin}
+              title="No matching stores"
+              description="Try another search or palengke filter."
+              actionLabel="Clear filters"
+              onAction={() => {
+                setBranchId('all')
+                setSearch('')
+              }}
+            />
+          ) : (
+            <>
+              <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface sm:block">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border bg-warm-white text-left">
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold text-primary-deep">
+                        Store
+                      </th>
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold text-primary-deep">
+                        Palengke
+                      </th>
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold text-primary-deep">
+                        Owner
+                      </th>
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold text-primary-deep">
+                        Status
+                      </th>
+                      <th className="px-4 py-3" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paged.items.map((vendor) => {
+                      const owner = users.find((u) => u.id === vendor.ownerUserId)
+                      const branchName =
+                        branches.find((b) => b.id === vendor.branchId)?.name ??
+                        'Unassigned'
+                      return (
+                        <tr
+                          key={vendor.id}
+                          className="border-b border-border last:border-0 hover:bg-warm-white/50"
+                        >
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-3">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary">
+                                <Store className="h-4 w-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-medium text-primary-deep">
+                                  {vendor.name}
+                                </p>
+                                <p className="truncate text-xs text-muted">
+                                  {vendor.location}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="max-w-[14rem] truncate px-4 py-3 text-muted">
+                            {branchName}
+                          </td>
+                          <td className="max-w-[14rem] px-4 py-3">
+                            <div className="flex items-center gap-1.5 truncate text-muted">
+                              <User className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">
+                                {owner ? owner.name : 'No owner'}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3">
+                            <Badge
+                              variant={vendor.isAvailable ? 'success' : 'muted'}
+                            >
+                              {vendor.isAvailable ? 'Available' : 'Unavailable'}
+                            </Badge>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right">
+                            <Button asChild variant="ghost" size="sm" className="gap-1">
+                              <Link to={`/admin/vendors/${vendor.id}`}>
+                                Open
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              </Link>
+                            </Button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="space-y-2 sm:hidden">
+                {paged.items.map((vendor) => {
+                  const owner = users.find((u) => u.id === vendor.ownerUserId)
+                  const branchName =
+                    branches.find((b) => b.id === vendor.branchId)?.name ??
+                    'Unassigned'
+                  return (
+                    <Link
+                      key={vendor.id}
+                      to={`/admin/vendors/${vendor.id}`}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-primary-deep">
+                          {vendor.name}
+                        </p>
+                        <p className="truncate text-xs text-muted">
+                          {branchName} · {vendor.location}
+                        </p>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          <Badge
+                            variant={vendor.isAvailable ? 'success' : 'muted'}
+                          >
+                            {vendor.isAvailable ? 'Available' : 'Unavailable'}
+                          </Badge>
+                          <Badge variant="secondary">
+                            {owner ? owner.name : 'No owner'}
+                          </Badge>
                         </div>
                       </div>
-                      <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted transition group-hover:translate-x-0.5" />
-                    </div>
-                  </CardHeader>
-                  <CardContent className="flex flex-1 flex-col">
-                    <p className="mb-3 line-clamp-2 min-h-[2.5rem] text-xs text-muted">
-                      {vendor.description}
-                    </p>
-                    <div className="mt-auto flex min-h-[3.25rem] flex-wrap content-start gap-1.5">
-                      <Badge variant={vendor.isAvailable ? 'success' : 'muted'}>
-                        {vendor.isAvailable ? 'Available' : 'Unavailable'}
-                      </Badge>
-                      {vendor.categories.slice(0, 2).map((cat) => (
-                        <Badge key={cat} variant="secondary">
-                          {cat}
-                        </Badge>
-                      ))}
-                      {vendor.categories.length > 2 && (
-                        <Badge variant="outline">
-                          +{vendor.categories.length - 2}
-                        </Badge>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              </Link>
-            )
-          })}
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
+                    </Link>
+                  )
+                })}
+              </div>
+
+              <AdminListPagination
+                page={paged.page}
+                pageCount={paged.pageCount}
+                total={paged.total}
+                from={paged.from}
+                to={paged.to}
+                noun="stores"
+                onPageChange={setPage}
+              />
+            </>
+          )}
         </div>
       )}
     </div>

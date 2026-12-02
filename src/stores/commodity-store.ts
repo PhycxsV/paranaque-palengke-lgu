@@ -4,6 +4,7 @@ import { STORAGE_PREFIX } from '@/constants'
 import { seedCommodities } from '@/data/commodities'
 import {
   createCommodity,
+  deleteCommodity as deleteCommodityApi,
   fetchPriceHistory,
   isApiConfigured,
   updateCommodityPriceRange,
@@ -34,6 +35,9 @@ interface CommodityState {
     effectiveFrom: string
     note?: string
   }) => Promise<{ ok: true } | { ok: false; message: string }>
+  deleteCommodity: (
+    commodityId: string,
+  ) => Promise<{ ok: true } | { ok: false; message: string }>
   resetCommodities: () => void
 }
 
@@ -235,6 +239,32 @@ export const useCommodityStore = create<CommodityState>()(
               : c,
           ),
           priceHistory: [entry, ...get().priceHistory],
+        })
+        return { ok: true }
+      },
+      deleteCommodity: async (commodityId) => {
+        const commodity = get().commodities.find((c) => c.id === commodityId)
+        if (!commodity) return { ok: false, message: 'Commodity not found.' }
+
+        if (isApiConfigured()) {
+          try {
+            await deleteCommodityApi(commodityId)
+          } catch (error) {
+            return {
+              ok: false,
+              message:
+                error instanceof Error
+                  ? error.message
+                  : 'Unable to delete commodity.',
+            }
+          }
+        }
+
+        set({
+          commodities: get().commodities.filter((c) => c.id !== commodityId),
+          priceHistory: get().priceHistory.filter(
+            (entry) => entry.commodityId !== commodityId,
+          ),
         })
         return { ok: true }
       },
