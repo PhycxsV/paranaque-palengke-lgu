@@ -7,6 +7,7 @@ export type ProductCategory =
   | 'Rice and Grains'
   | 'Eggs and Dairy'
   | 'Spices and Condiments'
+  | 'Delicacy'
 
 export type ProductUnit = 'kg' | 'piece' | 'bundle' | 'tray' | 'pack'
 

@@ -80,6 +80,7 @@ export const CATEGORIES: ProductCategory[] = [
   'Rice and Grains',
   'Eggs and Dairy',
   'Spices and Condiments',
+  'Delicacy',
 ]
 
 export const UNITS: ProductUnit[] = ['kg', 'piece', 'bundle', 'tray', 'pack']
@@ -121,6 +122,7 @@ export const CATEGORY_ICONS: Record<ProductCategory, string> = {
   'Rice and Grains': 'Wheat',
   'Eggs and Dairy': 'Egg',
   'Spices and Condiments': 'Flame',
+  Delicacy: 'Cookie',
 }
 
 export const OFFER_STATUS_LABELS: Record<OfferStatus, string> = {
