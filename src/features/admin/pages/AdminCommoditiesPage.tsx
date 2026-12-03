@@ -250,7 +250,7 @@ function EditPriceDialog({ commodity }: { commodity: Commodity }) {
   const deleteCommodity = useCommodityStore((s) => s.deleteCommodity)
   const uploadPhoto = useCommodityStore((s) => s.uploadPhoto)
   const linkedProductCount = useProductStore(
-    (s) => s.products.filter((p) => p.commodityId === commodity.id).length,
+    (s) => s.products.filter((p) => p.commodityId === commodity.id && !p.isArchived).length,
   )
   const [photoFile, setPhotoFile] = useState<File | null>(null)
   const [open, setOpen] = useState(false)
@@ -448,17 +448,18 @@ function EditPriceDialog({ commodity }: { commodity: Commodity }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Are you sure you want to delete?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently deletes <strong>{commodity.name}</strong>.
+              This permanently deletes <strong>{commodity.name}</strong>
               {linkedProductCount > 0
-                ? ` ${linkedProductCount} ${linkedProductCount === 1 ? 'product is' : 'products are'} still linked to it. Archive or reassign those products first.`
-                : ' This action cannot be undone.'}
+                ? ` and ${linkedProductCount} linked vendor ${linkedProductCount === 1 ? 'product' : 'products'}`
+                : ''}
+              . This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="bg-red-600 text-white hover:bg-red-700"
-              disabled={deleting || linkedProductCount > 0}
+              disabled={deleting}
               onClick={(event) => {
                 event.preventDefault()
                 void handleDelete()
