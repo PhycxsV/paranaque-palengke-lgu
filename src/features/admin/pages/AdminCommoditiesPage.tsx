@@ -256,6 +256,7 @@ function EditPriceDialog({ commodity }: { commodity: Commodity }) {
   const [open, setOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [name, setName] = useState('')
   const [priceMin, setPriceMin] = useState('')
   const [priceMax, setPriceMax] = useState('')
   const [effectiveFrom, setEffectiveFrom] = useState('')
@@ -263,6 +264,7 @@ function EditPriceDialog({ commodity }: { commodity: Commodity }) {
 
   const handleOpen = (isOpen: boolean) => {
     if (isOpen) {
+      setName(commodity.name)
       setPriceMin(String(commodity.priceMin))
       setPriceMax(String(commodity.priceMax))
       setEffectiveFrom(new Date().toISOString().slice(0, 10))
@@ -274,13 +276,19 @@ function EditPriceDialog({ commodity }: { commodity: Commodity }) {
   }
 
   const handleSave = async () => {
+    const nextName = name.trim()
+    if (!nextName) {
+      toast.error('Commodity name is required.')
+      return
+    }
     const parsedMin = parseFloat(priceMin)
     const parsedMax = parseFloat(priceMax)
     const priceUnchanged =
       parsedMin === commodity.priceMin && parsedMax === commodity.priceMax
+    const nameUnchanged = nextName === commodity.name
 
     // Photo-only change: don't create a price history entry.
-    if (photoFile && priceUnchanged) {
+    if (photoFile && priceUnchanged && nameUnchanged) {
       const photoResult = await uploadPhoto(commodity.id, photoFile)
       if (photoResult.ok) {
         toast.success(`Updated photo for ${commodity.name}`)
@@ -293,6 +301,7 @@ function EditPriceDialog({ commodity }: { commodity: Commodity }) {
 
     const result = await updatePriceRange({
       commodityId: commodity.id,
+      name: nextName,
       priceMin: parsedMin,
       priceMax: parsedMax,
       effectiveFrom: new Date(effectiveFrom).toISOString(),
@@ -300,12 +309,16 @@ function EditPriceDialog({ commodity }: { commodity: Commodity }) {
     })
     if (result.ok) {
       toast.success(
-        `Updated ${commodity.name} to ${formatRange(parsedMin, parsedMax)}`,
+        priceUnchanged
+          ? `Updated ${nextName}`
+          : `Updated ${nextName} to ${formatRange(parsedMin, parsedMax)}`,
       )
       if (photoFile) {
         const photoResult = await uploadPhoto(commodity.id, photoFile)
         if (!photoResult.ok) {
-          toast.warning(`Price saved, but the photo was not uploaded: ${photoResult.message}`)
+          toast.warning(
+            `Saved, but the photo was not uploaded: ${photoResult.message}`,
+          )
         }
       }
       setOpen(false)
@@ -340,11 +353,21 @@ function EditPriceDialog({ commodity }: { commodity: Commodity }) {
           <DialogHeader>
             <DialogTitle>Edit commodity</DialogTitle>
             <DialogDescription>
-              Set a new LGU price range or change the photo for {commodity.name} (/{commodity.unit}).
+              Update the name, LGU price range, or photo for this commodity (
+              {commodity.category} · /{commodity.unit}).
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
           <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-name">Name</Label>
+              <Input
+                id="edit-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Ampalaya"
+              />
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="price-min">Price min (₱)</Label>
@@ -414,7 +437,7 @@ function EditPriceDialog({ commodity }: { commodity: Commodity }) {
               <DialogClose asChild>
                 <Button variant="outline">Cancel</Button>
               </DialogClose>
-              <Button onClick={handleSave}>Save range</Button>
+              <Button onClick={handleSave}>Save changes</Button>
             </div>
           </DialogFooter>
         </DialogContent>

@@ -30,6 +30,7 @@ interface CommodityState {
   ) => Promise<{ ok: true } | { ok: false; message: string }>
   updatePriceRange: (input: {
     commodityId: string
+    name?: string
     priceMin: number
     priceMax: number
     effectiveFrom: string
@@ -151,6 +152,7 @@ export const useCommodityStore = create<CommodityState>()(
       },
       updatePriceRange: async ({
         commodityId,
+        name,
         priceMin,
         priceMax,
         effectiveFrom,
@@ -167,35 +169,55 @@ export const useCommodityStore = create<CommodityState>()(
         if (priceMin > priceMax) {
           return { ok: false, message: 'Min price cannot exceed max price.' }
         }
+        const nextName = name?.trim()
+        if (name !== undefined && !nextName) {
+          return { ok: false, message: 'Commodity name is required.' }
+        }
         const commodity = get().commodities.find((c) => c.id === commodityId)
         if (!commodity) return { ok: false, message: 'Commodity not found.' }
+        if (
+          nextName &&
+          get().commodities.some(
+            (c) =>
+              c.id !== commodityId &&
+              c.name.toLowerCase() === nextName.toLowerCase(),
+          )
+        ) {
+          return { ok: false, message: 'A commodity with that name already exists.' }
+        }
+
+        const priceChanged =
+          priceMin !== commodity.priceMin || priceMax !== commodity.priceMax
 
         if (isApiConfigured()) {
           try {
             const updated = await updateCommodityPriceRange({
               commodityId,
+              name: nextName,
               priceMin,
               priceMax,
               effectiveFrom,
             })
             let history = get().priceHistory
-            try {
-              history = await fetchPriceHistory()
-            } catch {
-              history = [
-                {
-                  id: generateId('PRICE'),
-                  commodityId,
-                  previousPriceMin: commodity.priceMin,
-                  previousPriceMax: commodity.priceMax,
-                  newPriceMin: updated.priceMin,
-                  newPriceMax: updated.priceMax,
-                  effectiveFrom,
-                  changedAt: new Date().toISOString(),
-                  note,
-                },
-                ...history,
-              ]
+            if (priceChanged) {
+              try {
+                history = await fetchPriceHistory()
+              } catch {
+                history = [
+                  {
+                    id: generateId('PRICE'),
+                    commodityId,
+                    previousPriceMin: commodity.priceMin,
+                    previousPriceMax: commodity.priceMax,
+                    newPriceMin: updated.priceMin,
+                    newPriceMax: updated.priceMax,
+                    effectiveFrom,
+                    changedAt: new Date().toISOString(),
+                    note,
+                  },
+                  ...history,
+                ]
+              }
             }
             set({
               commodities: get().commodities.map((c) =>
@@ -210,35 +232,40 @@ export const useCommodityStore = create<CommodityState>()(
               message:
                 error instanceof Error
                   ? error.message
-                  : 'Unable to update price range.',
+                  : 'Unable to update commodity.',
             }
           }
         }
 
-        const entry: PriceHistoryEntry = {
-          id: generateId('PRICE'),
-          commodityId,
-          previousPriceMin: commodity.priceMin,
-          previousPriceMax: commodity.priceMax,
-          newPriceMin: Number(priceMin.toFixed(2)),
-          newPriceMax: Number(priceMax.toFixed(2)),
-          effectiveFrom,
-          changedAt: new Date().toISOString(),
-          note,
-        }
+        const entry: PriceHistoryEntry | null = priceChanged
+          ? {
+              id: generateId('PRICE'),
+              commodityId,
+              previousPriceMin: commodity.priceMin,
+              previousPriceMax: commodity.priceMax,
+              newPriceMin: Number(priceMin.toFixed(2)),
+              newPriceMax: Number(priceMax.toFixed(2)),
+              effectiveFrom,
+              changedAt: new Date().toISOString(),
+              note,
+            }
+          : null
 
         set({
           commodities: get().commodities.map((c) =>
             c.id === commodityId
               ? {
                   ...c,
-                  priceMin: entry.newPriceMin,
-                  priceMax: entry.newPriceMax,
+                  name: nextName ?? c.name,
+                  priceMin: entry?.newPriceMin ?? Number(priceMin.toFixed(2)),
+                  priceMax: entry?.newPriceMax ?? Number(priceMax.toFixed(2)),
                   effectiveFrom,
                 }
               : c,
           ),
-          priceHistory: [entry, ...get().priceHistory],
+          priceHistory: entry
+            ? [entry, ...get().priceHistory]
+            : get().priceHistory,
         })
         return { ok: true }
       },

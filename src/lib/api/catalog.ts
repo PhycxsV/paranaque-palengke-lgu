@@ -126,6 +126,7 @@ export async function createCommodity(input: CommodityFormInput): Promise<Commod
 
 export async function updateCommodityPriceRange(input: {
   commodityId: string
+  name?: string
   priceMin: number
   priceMax: number
   effectiveFrom: string
@@ -136,6 +137,7 @@ export async function updateCommodityPriceRange(input: {
       method: 'PUT',
       body: {
         data: {
+          ...(input.name !== undefined ? { name: input.name.trim() } : {}),
           priceMin: input.priceMin,
           priceMax: input.priceMax,
           effectiveFrom: input.effectiveFrom.slice(0, 10),
