@@ -297,11 +297,14 @@ export interface VendorCreateInput {
   ownerUserId?: string
 }
 
-/** Admin may also update rating, palengke, and owner (lipatan). */
+/** Admin may also update rating, palengke, owner (lipatan), cover, and categories. */
 export type VendorUpdateInput = VendorProfileInput & {
   rating?: number
   branchId?: string
   ownerUserId?: string
+  categories?: ProductCategory[]
+  imageUrl?: string
+  qrLabel?: string
 }
 
 export interface BranchFormInput {

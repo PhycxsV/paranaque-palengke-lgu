@@ -26,6 +26,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { PasswordInput } from '@/components/shared/PasswordInput'
 import { useBranchStore } from '@/stores/branch-store'
 import { useVendorStore } from '@/stores/vendor-store'
 import { useVendorUserStore } from '@/stores/vendor-user-store'
@@ -243,12 +244,11 @@ export default function AdminUserDetailPage() {
             {changePassword ? (
               <div className="space-y-1.5">
                 <Label htmlFor="detail-user-password">New password</Label>
-                <Input
+                <PasswordInput
                   id="detail-user-password"
-                  type="password"
                   autoComplete="new-password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={setPassword}
                   placeholder="At least 8 characters"
                 />
               </div>

@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRightLeft, MapPin, Package, Save, Store, Trash2, User } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRightLeft,
+  MapPin,
+  Package,
+  Save,
+  Store,
+  Trash2,
+  User,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -24,7 +33,11 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { PhotoUploadField } from '@/components/shared/PhotoUploadField'
+import { CATEGORIES } from '@/constants'
 import { useBranchStore } from '@/stores/branch-store'
 import { useCommodityStore } from '@/stores/commodity-store'
 import { useOfferStore } from '@/stores/offer-store'
@@ -33,6 +46,7 @@ import { useProductStore } from '@/stores/product-store'
 import { useVendorStore } from '@/stores/vendor-store'
 import { useVendorUserStore } from '@/stores/vendor-user-store'
 import { formatPeso } from '@/lib/utils'
+import type { ProductCategory } from '@/types'
 
 export default function AdminVendorDetailPage() {
   const navigate = useNavigate()
@@ -40,6 +54,7 @@ export default function AdminVendorDetailPage() {
   const vendors = useVendorStore((s) => s.vendors)
   const updateVendor = useVendorStore((s) => s.updateVendor)
   const deleteVendor = useVendorStore((s) => s.deleteVendor)
+  const uploadCoverImage = useVendorStore((s) => s.uploadCoverImage)
   const users = useVendorUserStore((s) => s.users)
   const branches = useBranchStore((s) => s.branches)
   const products = useProductStore((s) => s.products)
@@ -51,18 +66,38 @@ export default function AdminVendorDetailPage() {
   const branch = branches.find((b) => b.id === vendor?.branchId)
   const owner = users.find((u) => u.id === vendor?.ownerUserId)
 
-  const [rating, setRating] = useState(4.5)
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [location, setLocation] = useState('')
   const [branchId, setBranchId] = useState('')
+  const [categories, setCategories] = useState<ProductCategory[]>([])
+  const [imageUrl, setImageUrl] = useState('')
+  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [opensAt, setOpensAt] = useState('05:00')
+  const [cutoffTime, setCutoffTime] = useState('17:00')
+  const [qrLabel, setQrLabel] = useState('')
+  const [rating, setRating] = useState(4.5)
+  const [isAvailable, setIsAvailable] = useState(true)
   const [ownerUserId, setOwnerUserId] = useState('')
+  const [saving, setSaving] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
-    if (vendor) {
-      setRating(vendor.rating)
-      setBranchId(vendor.branchId)
-      setOwnerUserId(vendor.ownerUserId)
-    }
+    if (!vendor) return
+    setName(vendor.name)
+    setDescription(vendor.description)
+    setLocation(vendor.location)
+    setBranchId(vendor.branchId)
+    setCategories(vendor.categories)
+    setImageUrl(vendor.imageUrl)
+    setImageFile(null)
+    setOpensAt(vendor.opensAt)
+    setCutoffTime(vendor.cutoffTime)
+    setQrLabel(vendor.qrLabel)
+    setRating(vendor.rating)
+    setIsAvailable(vendor.isAvailable)
+    setOwnerUserId(vendor.ownerUserId)
   }, [vendor])
 
   if (!vendor) {
@@ -85,12 +120,8 @@ export default function AdminVendorDetailPage() {
   const vendorProducts = products.filter(
     (p) => p.vendorId === vendor.id && !p.isArchived,
   )
-  const vendorOfferCount = offers.filter(
-    (o) => o.vendorId === vendor.id,
-  ).length
-  const vendorOrderCount = orders.filter(
-    (o) => o.vendorId === vendor.id,
-  ).length
+  const vendorOfferCount = offers.filter((o) => o.vendorId === vendor.id).length
+  const vendorOrderCount = orders.filter((o) => o.vendorId === vendor.id).length
 
   const getCommodityRange = (commodityId: string) => {
     const commodity = commodities.find((c) => c.id === commodityId)
@@ -98,30 +129,81 @@ export default function AdminVendorDetailPage() {
     return { min: commodity.priceMin, max: commodity.priceMax }
   }
 
-  const handleSaveAssignment = async () => {
-    if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
-      toast.error('Rating must be between 1 and 5.')
+  const toggleCategory = (category: ProductCategory) => {
+    setCategories((prev) =>
+      prev.includes(category)
+        ? prev.filter((c) => c !== category)
+        : [...prev, category],
+    )
+  }
+
+  const handleSaveStore = async () => {
+    if (!name.trim()) {
+      toast.error('Store name is required.')
+      return
+    }
+    if (!description.trim()) {
+      toast.error('Description is required.')
+      return
+    }
+    if (!location.trim()) {
+      toast.error('Stall location is required.')
       return
     }
     if (!branchId) {
       toast.error('Select a palengke / market.')
       return
     }
+    if (categories.length === 0) {
+      toast.error('Select at least one category.')
+      return
+    }
+    if (!imageFile && !imageUrl.trim()) {
+      toast.error('Upload a cover photo or enter an image URL.')
+      return
+    }
+    if (!qrLabel.trim()) {
+      toast.error('QR label is required.')
+      return
+    }
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+      toast.error('Rating must be between 1 and 5.')
+      return
+    }
+
+    setSaving(true)
+    let nextImageUrl = imageUrl.trim()
+    if (imageFile) {
+      const uploaded = await uploadCoverImage(vendor.id, imageFile)
+      if (!uploaded.ok) {
+        setSaving(false)
+        toast.error(uploaded.message)
+        return
+      }
+      nextImageUrl = uploaded.imageUrl
+      setImageUrl(uploaded.imageUrl)
+      setImageFile(null)
+    }
+
     const result = await updateVendor(vendor.id, {
-      name: vendor.name,
-      description: vendor.description,
-      location: vendor.location,
-      isAvailable: vendor.isAvailable,
-      opensAt: vendor.opensAt,
-      cutoffTime: vendor.cutoffTime,
-      rating,
+      name: name.trim(),
+      description: description.trim(),
+      location: location.trim(),
       branchId,
+      categories,
+      imageUrl: nextImageUrl,
+      opensAt,
+      cutoffTime,
+      qrLabel: qrLabel.trim(),
+      rating,
+      isAvailable,
     })
+    setSaving(false)
     if (!result.ok) {
       toast.error(result.message)
       return
     }
-    toast.success('Store rating and palengke assignment saved')
+    toast.success('Store details saved')
   }
 
   const handleLipatan = async () => {
@@ -148,9 +230,7 @@ export default function AdminVendorDetailPage() {
     }
     const next = users.find((u) => u.id === ownerUserId)
     toast.success(
-      next
-        ? `Store transferred to ${next.name}`
-        : 'Store ownership updated',
+      next ? `Store transferred to ${next.name}` : 'Store ownership updated',
     )
   }
 
@@ -189,18 +269,21 @@ export default function AdminVendorDetailPage() {
             <DialogHeader>
               <DialogTitle>Delete store?</DialogTitle>
               <DialogDescription>
-                This permanently deletes <strong>{vendor.name}</strong> along with its products and chat threads.
+                This permanently deletes <strong>{vendor.name}</strong> along
+                with its products and chat threads.
               </DialogDescription>
             </DialogHeader>
             <DialogBody>
               {vendorOrderCount > 0 ? (
                 <p className="text-sm text-red-700">
                   This store has {vendorOrderCount}{' '}
-                  {vendorOrderCount === 1 ? 'order' : 'orders'} on record and cannot be deleted.
+                  {vendorOrderCount === 1 ? 'order' : 'orders'} on record and
+                  cannot be deleted.
                 </p>
               ) : (
                 <p className="text-sm text-muted">
-                  The owner account will remain intact. This action cannot be undone.
+                  The owner account will remain intact. This action cannot be
+                  undone.
                 </p>
               )}
             </DialogBody>
@@ -225,8 +308,16 @@ export default function AdminVendorDetailPage() {
       <Card>
         <CardHeader>
           <div className="flex items-start gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary">
-              <Store className="h-7 w-7" />
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary-50 text-primary">
+              {vendor.imageUrl ? (
+                <img
+                  src={vendor.imageUrl}
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <Store className="h-7 w-7" />
+              )}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -240,7 +331,6 @@ export default function AdminVendorDetailPage() {
                 <MapPin className="h-3 w-3" />
                 {branch?.name ?? 'No palengke'} · {vendor.location}
               </CardDescription>
-              <p className="mt-2 text-sm text-muted">{vendor.description}</p>
               {owner ? (
                 <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
                   <User className="h-3.5 w-3.5 text-muted" />
@@ -292,6 +382,161 @@ export default function AdminVendorDetailPage() {
 
       <Card>
         <CardHeader>
+          <CardTitle className="text-lg">Edit store</CardTitle>
+          <CardDescription>
+            Update stall details, cover photo, hours, and palengke assignment.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-vendor-name">Store name</Label>
+            <Input
+              id="edit-vendor-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-vendor-desc">Description</Label>
+            <Textarea
+              id="edit-vendor-desc"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={3}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-vendor-branch">Palengke / market</Label>
+            <select
+              id="edit-vendor-branch"
+              className="flex h-10 w-full rounded-md border border-border bg-surface px-3 text-sm"
+              value={branchId}
+              onChange={(e) => setBranchId(e.target.value)}
+            >
+              <option value="">Select palengke…</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                  {!b.isActive ? ' (inactive)' : ''}
+                </option>
+              ))}
+            </select>
+            {selectedBranch ? (
+              <p className="text-[11px] text-muted">
+                Pickup pin:{' '}
+                <span className="font-mono">
+                  {selectedBranch.lat.toFixed(5)},{' '}
+                  {selectedBranch.lng.toFixed(5)}
+                </span>{' '}
+                · {selectedBranch.address}
+              </p>
+            ) : null}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="edit-vendor-location">Stall label</Label>
+            <Input
+              id="edit-vendor-location"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="e.g. Stall A12 / Row B"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Categories</Label>
+            <div className="flex flex-wrap gap-1.5">
+              {CATEGORIES.map((cat) => {
+                const selected = categories.includes(cat)
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => toggleCategory(cat)}
+                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+                      selected
+                        ? 'border-primary bg-primary-50 text-primary-deep'
+                        : 'border-border bg-surface text-muted hover:border-primary/40'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Cover photo</Label>
+            <PhotoUploadField
+              subject="store"
+              file={imageFile}
+              onFileChange={setImageFile}
+              imageUrl={imageUrl}
+              onImageUrlChange={setImageUrl}
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-vendor-opens">Opens at</Label>
+              <Input
+                id="edit-vendor-opens"
+                type="time"
+                value={opensAt}
+                onChange={(e) => setOpensAt(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-vendor-cutoff">Cutoff time</Label>
+              <Input
+                id="edit-vendor-cutoff"
+                type="time"
+                value={cutoffTime}
+                onChange={(e) => setCutoffTime(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-vendor-rating">Rating (1–5)</Label>
+              <Input
+                id="edit-vendor-rating"
+                type="number"
+                min={1}
+                max={5}
+                step={0.1}
+                value={rating}
+                onChange={(e) => setRating(Number(e.target.value))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-vendor-qr">QR label</Label>
+              <Input
+                id="edit-vendor-qr"
+                value={qrLabel}
+                onChange={(e) => setQrLabel(e.target.value)}
+                placeholder="e.g. QRPH · Aling Nena"
+              />
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <Switch
+              id="edit-vendor-available"
+              checked={isAvailable}
+              onCheckedChange={setIsAvailable}
+            />
+            <Label htmlFor="edit-vendor-available">Available for orders</Label>
+          </div>
+          <Button
+            onClick={handleSaveStore}
+            className="gap-1.5"
+            disabled={saving}
+          >
+            <Save className="h-4 w-4" />
+            {saving ? 'Saving…' : 'Save store details'}
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2">
             <ArrowRightLeft className="h-5 w-5" />
             Lipatan / transfer ownership
@@ -324,62 +569,6 @@ export default function AdminVendorDetailPage() {
           <Button onClick={handleLipatan} className="gap-1.5">
             <ArrowRightLeft className="h-4 w-4" />
             Transfer store
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Palengke assignment</CardTitle>
-          <CardDescription>
-            Stall belongs to a market. Keri pickup lon/lat comes from that
-            palengke — not from the vendor.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="admin-branch">Palengke / market</Label>
-              <select
-                id="admin-branch"
-                className="flex h-10 w-full rounded-md border border-border bg-surface px-3 text-sm"
-                value={branchId}
-                onChange={(e) => setBranchId(e.target.value)}
-              >
-                <option value="">Select palengke…</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                    {!b.isActive ? ' (inactive)' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="admin-rating">Rating (1–5)</Label>
-              <Input
-                id="admin-rating"
-                type="number"
-                min={1}
-                max={5}
-                step={0.1}
-                value={rating}
-                onChange={(e) => setRating(Number(e.target.value))}
-              />
-            </div>
-          </div>
-          {selectedBranch ? (
-            <p className="text-sm text-muted">
-              Pickup pin:{' '}
-              <span className="font-mono text-ink">
-                {selectedBranch.lat.toFixed(5)}, {selectedBranch.lng.toFixed(5)}
-              </span>{' '}
-              · {selectedBranch.address}
-            </p>
-          ) : null}
-          <Button onClick={handleSaveAssignment} className="gap-1.5">
-            <Save className="h-4 w-4" />
-            Save assignment
           </Button>
         </CardContent>
       </Card>
@@ -441,9 +630,7 @@ export default function AdminVendorDetailPage() {
                         {p.stock}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
-                        <Badge
-                          variant={p.isAvailable ? 'success' : 'muted'}
-                        >
+                        <Badge variant={p.isAvailable ? 'success' : 'muted'}>
                           {p.isAvailable ? 'Available' : 'Unavailable'}
                         </Badge>
                       </td>

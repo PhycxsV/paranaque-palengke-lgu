@@ -8,6 +8,7 @@ import {
   deleteVendor as deleteVendorApi,
   isApiConfigured,
   updateVendor as updateVendorApi,
+  uploadVendorImage,
   uploadVendorPaymentQr,
 } from '@/lib/api'
 import { generateId } from '@/lib/utils'
@@ -30,6 +31,10 @@ interface VendorState {
     vendorId: string,
     file: File,
   ) => Promise<{ ok: true; paymentQrUrl: string } | { ok: false; message: string }>
+  uploadCoverImage: (
+    vendorId: string,
+    file: File,
+  ) => Promise<{ ok: true; imageUrl: string } | { ok: false; message: string }>
   resetVendors: () => void
   getStoresByOwner: (ownerUserId: string) => Vendor[]
 }
@@ -188,7 +193,17 @@ export const useVendorStore = create<VendorState>()(
               location: vendor.location || current.location,
               categories: vendor.categories?.length
                 ? vendor.categories
-                : current.categories,
+                : input.categories?.length
+                  ? input.categories
+                  : current.categories,
+              imageUrl:
+                input.imageUrl !== undefined
+                  ? input.imageUrl
+                  : vendor.imageUrl || current.imageUrl,
+              qrLabel:
+                input.qrLabel !== undefined
+                  ? input.qrLabel.trim() || current.qrLabel
+                  : vendor.qrLabel || current.qrLabel,
             }
             set({
               vendors: get().vendors.map((v) =>
@@ -259,6 +274,31 @@ export const useVendorStore = create<VendorState>()(
             ok: false,
             message:
               err instanceof Error ? err.message : 'Unable to upload payment QR.',
+          }
+        }
+      },
+      uploadCoverImage: async (vendorId, file) => {
+        if (!isApiConfigured()) {
+          return {
+            ok: false,
+            message: 'Cover photo upload needs a connection to the server.',
+          }
+        }
+        try {
+          const imageUrl = await uploadVendorImage(vendorId, file)
+          set({
+            vendors: get().vendors.map((v) =>
+              v.id === vendorId ? { ...v, imageUrl } : v,
+            ),
+          })
+          return { ok: true, imageUrl }
+        } catch (err) {
+          return {
+            ok: false,
+            message:
+              err instanceof Error
+                ? err.message
+                : 'Unable to upload cover photo.',
           }
         }
       },

@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { PasswordInput } from '@/components/shared/PasswordInput'
 import {
   Select,
   SelectContent,
@@ -132,14 +133,11 @@ function CreateUserDialog() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="user-password">Password</Label>
-              <Input
+              <PasswordInput
                 id="user-password"
-                type="password"
                 autoComplete="new-password"
                 value={form.password}
-                onChange={(e) =>
-                  setForm((f) => ({ ...f, password: e.target.value }))
-                }
+                onChange={(password) => setForm((f) => ({ ...f, password }))}
                 placeholder="At least 8 characters"
               />
             </div>

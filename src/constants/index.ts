@@ -28,8 +28,14 @@ export const DELIVERY_FEE_NOTE =
 /** Max cart weight (kg) for one checkout. */
 export const MAX_BOOKING_WEIGHT_KG = 25
 export const MAX_BOOKING_WEIGHT_MESSAGE = `Total weight must not exceed ${MAX_BOOKING_WEIGHT_KG} kg. Remove some items before continuing.`
-/** Units vendors may choose when marking stock. */
-export const VENDOR_STOCK_UNITS: Array<'kg' | 'piece'> = ['kg', 'piece']
+/** Units vendors may choose when creating/editing products. */
+export const VENDOR_STOCK_UNITS: ProductUnit[] = [
+  'kg',
+  'piece',
+  'bundle',
+  'tray',
+  'pack',
+]
 /**
  * Offer negotiation (Tumawad). Disabled while standard pricing remains
  * the controlled path. Set to `true` to restore the Offers UI.

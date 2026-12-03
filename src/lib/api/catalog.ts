@@ -230,6 +230,15 @@ export async function updateVendor(
   if ('ownerUserId' in input && input.ownerUserId !== undefined) {
     data.owner = input.ownerUserId
   }
+  if ('categories' in input && input.categories !== undefined) {
+    data.categories = input.categories
+  }
+  if ('imageUrl' in input && input.imageUrl !== undefined) {
+    data.imageUrl = toStoredMediaUrl(input.imageUrl)
+  }
+  if ('qrLabel' in input && input.qrLabel !== undefined) {
+    data.demoQrLabel = input.qrLabel.trim()
+  }
 
   const payload = await apiRequest<{ data: StrapiVendor }>(`/vendors/${vendorId}`, {
     method: 'PUT',
@@ -247,6 +256,22 @@ export async function deleteVendor(vendorId: string): Promise<void> {
   await apiRequest<unknown>(`/vendors/${vendorId}`, {
     method: 'DELETE',
   })
+}
+
+/** Uploads one PNG/JPEG/WebP (≤ 5 MB) as the store cover photo. LGU admin only. */
+export async function uploadVendorImage(
+  vendorId: string,
+  file: File,
+): Promise<string> {
+  const formData = new FormData()
+  formData.append('files', file)
+  const payload = await apiUpload<{ data: { imageUrl?: string } }>(
+    `/vendors/${vendorId}/image`,
+    formData,
+  )
+  const url = resolveMediaUrl(payload.data?.imageUrl)
+  if (!url) throw new ApiError('Upload succeeded but no image URL was returned.', 502)
+  return url
 }
 
 /** Uploads one PNG/JPEG/WebP (≤ 5 MB) as the store's payment QR. Vendor JWT must own the store. */
